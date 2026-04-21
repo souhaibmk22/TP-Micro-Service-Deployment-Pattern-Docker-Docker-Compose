@@ -1,0 +1,153 @@
+services:
+  eureka-registry:
+    image: ${EUREKA_IMAGE}
+    container_name: eureka-registry
+    restart: unless-stopped
+    ports:
+      - "${EUREKA_EXTERNAL_PORT}:8888"
+    networks:
+      - tp-network
+
+  gateway:
+    image: ${GATEWAY_IMAGE}
+    container_name: gateway
+    restart: unless-stopped
+    depends_on:
+      - eureka-registry
+    ports:
+      - "${GATEWAY_EXTERNAL_PORT}:7777"
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILE}
+      SPRING_APPLICATION_NAME: Gateway
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: ${EUREKA_URL}
+      PATIENT_SERVICE_NAME: ${PATIENT_SERVICE_NAME}
+      ORDONNANCE_SERVICE_NAME: ${ORDONNANCE_SERVICE_NAME}
+      REMBOURSEMENT_SERVICE_NAME: ${REMBOURSEMENT_SERVICE_NAME}
+    networks:
+      - tp-network
+
+  mysql-db:
+    image: mysql:8.0
+    container_name: mysql-db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - mysqladmin ping -h localhost -u${MYSQL_USER} -p${MYSQL_PASSWORD} || exit 1
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks:
+      - tp-network
+
+  mongo-db:
+    image: mongo:7.0
+    container_name: mongo-db
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_DATABASE: ${MONGO_DATABASE}
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - mongosh --quiet --eval "db.adminCommand('ping').ok" localhost:27017/test | grep 1 || exit 1
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - tp-network
+
+  ms-patient-mysql:
+    build:
+      context: ./ms-patient-mysql
+      dockerfile: Dockerfile
+    image: ${MS_PATIENT_MYSQL_IMAGE}
+    container_name: ms-patient-mysql
+    restart: unless-stopped
+    depends_on:
+      eureka-registry:
+        condition: service_started
+      gateway:
+        condition: service_started
+      mysql-db:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILE}
+      SPRING_APPLICATION_NAME: ${PATIENT_SERVICE_NAME}
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: ${EUREKA_URL}
+      SPRING_DATASOURCE_URL: jdbc:mysql://${MYSQL_HOST}:${MYSQL_PORT}/${MYSQL_DATABASE}
+      SPRING_DATASOURCE_USERNAME: ${MYSQL_USER}
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD}
+      SPRING_DATASOURCE_DRIVER_CLASS_NAME: com.mysql.cj.jdbc.Driver
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+      ORDONNANCE_SERVICE_NAME: ${ORDONNANCE_SERVICE_NAME}
+      REMBOURSEMENT_SERVICE_NAME: ${REMBOURSEMENT_SERVICE_NAME}
+    networks:
+      - tp-network
+
+  ms-ordonnance-mongo:
+    build:
+      context: ./ms-ordonnance-mongo
+      dockerfile: Dockerfile
+    image: ${MS_ORDONNANCE_MONGO_IMAGE}
+    container_name: ms-ordonnance-mongo
+    restart: unless-stopped
+    depends_on:
+      eureka-registry:
+        condition: service_started
+      gateway:
+        condition: service_started
+      mongo-db:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILE}
+      SPRING_APPLICATION_NAME: ${ORDONNANCE_SERVICE_NAME}
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: ${EUREKA_URL}
+      PATIENT_SERVICE_NAME: ${PATIENT_SERVICE_NAME}
+      REMBOURSEMENT_SERVICE_NAME: ${REMBOURSEMENT_SERVICE_NAME}
+      SPRING_DATA_MONGODB_HOST: ${MONGO_HOST}
+      SPRING_DATA_MONGODB_PORT: ${MONGO_PORT}
+      SPRING_DATA_MONGODB_DATABASE: ${MONGO_DATABASE}
+    networks:
+      - tp-network
+
+  ms-remboursement:
+    build:
+      context: ./ms-remboursement
+      dockerfile: Dockerfile
+    image: ${MS_REMBOURSEMENT_IMAGE}
+    container_name: ms-remboursement
+    restart: unless-stopped
+    depends_on:
+      eureka-registry:
+        condition: service_started
+      gateway:
+        condition: service_started
+      ms-patient-mysql:
+        condition: service_started
+      ms-ordonnance-mongo:
+        condition: service_started
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILE}
+      SPRING_APPLICATION_NAME: ${REMBOURSEMENT_SERVICE_NAME}
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: ${EUREKA_URL}
+    networks:
+      - tp-network
+
+networks:
+  tp-network:
+    driver: bridge
+
+volumes:
+  mysql-data:
+  mongo-data:

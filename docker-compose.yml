@@ -1,0 +1,81 @@
+services:
+  eureka-registry:
+    image: tp8/eureka-registry:latest
+    container_name: eureka-registry
+    ports:
+      - "8888:8888"
+    networks:
+      - tp-network
+
+  gateway:
+    image: tp8/gateway:latest
+    container_name: gateway
+    depends_on:
+      - eureka-registry
+    ports:
+      - "7777:7777"
+    environment:
+      SPRING_PROFILES_ACTIVE: default
+      SPRING_APPLICATION_NAME: Gateway
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-registry:8888/eureka
+      PATIENT_SERVICE_NAME: MS-PATIENT
+      ORDONNANCE_SERVICE_NAME: MS-ORDONNANCE
+      REMBOURSEMENT_SERVICE_NAME: MS-REMBOURSEMENT
+    networks:
+      - tp-network
+
+  ms-patient:
+    build:
+      context: ./ms-patient
+      dockerfile: Dockerfile
+    image: tp8/ms-patient:latest
+    container_name: ms-patient
+    depends_on:
+      - eureka-registry
+      - gateway
+    environment:
+      SPRING_PROFILES_ACTIVE: default
+      SPRING_APPLICATION_NAME: ms-patient
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-registry:8888/eureka
+      ORDONNANCE_SERVICE_NAME: MS-ORDONNANCE
+      REMBOURSEMENT_SERVICE_NAME: MS-REMBOURSEMENT
+    networks:
+      - tp-network
+
+  ms-ordonnance:
+    build:
+      context: ./ms-ordonnance
+      dockerfile: Dockerfile
+    image: tp8/ms-ordonnance:latest
+    container_name: ms-ordonnance
+    depends_on:
+      - eureka-registry
+      - gateway
+    environment:
+      SPRING_PROFILES_ACTIVE: default
+      SPRING_APPLICATION_NAME: ms-ordonnance
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-registry:8888/eureka
+      PATIENT_SERVICE_NAME: MS-PATIENT
+      REMBOURSEMENT_SERVICE_NAME: MS-REMBOURSEMENT
+    networks:
+      - tp-network
+
+  ms-remboursement:
+    build:
+      context: ./ms-remboursement
+      dockerfile: Dockerfile
+    image: tp8/ms-remboursement:latest
+    container_name: ms-remboursement
+    depends_on:
+      - eureka-registry
+      - gateway
+    environment:
+      SPRING_PROFILES_ACTIVE: default
+      SPRING_APPLICATION_NAME: ms-remboursement
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-registry:8888/eureka
+    networks:
+      - tp-network
+
+networks:
+  tp-network:
+    driver: bridge

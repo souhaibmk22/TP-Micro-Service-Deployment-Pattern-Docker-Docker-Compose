@@ -1,0 +1,52 @@
+server:
+  port: ${SERVER_PORT:7777}
+
+logging:
+  level:
+    org:
+      springframework:
+        cloud:
+          gateway: TRACE
+eureka:
+  client:
+    fetch-registry: true
+    register-with-eureka: true
+    service-url:
+      defaultZone: ${EUREKA_CLIENT_SERVICEURL_DEFAULTZONE:http://localhost:8888/eureka}
+
+
+spring:
+  application:
+    name: ${SPRING_APPLICATION_NAME:Gateway}
+  cloud:
+    gateway:
+      server:
+        webflux:
+          routes:
+            - id: patient-route
+              predicates:
+                - Path=/service-patient/**
+              filters:
+                - RewritePath=/service-patient/(?<segment>.*), /$\{segment}
+                - name: CircuitBreaker
+                  args:
+                    name: fallback-patient
+                    fallbackUri: forward:/defaultPatients
+
+              uri: lb://${PATIENT_SERVICE_NAME:MS-PATIENT}
+
+            - id: ordonnance-route
+              predicates:
+                - Path=/service-ordonnance/**
+              filters:
+                - RewritePath=/service-ordonnance/(?<segment>.*), /$\{segment}
+
+              uri: lb://${ORDONNANCE_SERVICE_NAME:MS-ORDONNANCE}
+
+            - id: remboursement-route
+              predicates:
+                - Path=/ms-remboursement/**
+              filters:
+                - RewritePath=/ms-remboursement/(?<segment>.*), /$\{segment}
+
+              uri: lb://${REMBOURSEMENT_SERVICE_NAME:MS-REMBOURSEMENT}
